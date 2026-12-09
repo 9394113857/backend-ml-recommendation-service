@@ -12,6 +12,7 @@ from flask import Flask, jsonify, g, request
 
 from app.config import Config
 from app.extensions import db, migrate, cors
+from sqlalchemy import text
 
 # ✅ IMPORTANT FIX (correct import path)
 from app.routes.recommendations import recommendations_bp
@@ -116,5 +117,27 @@ def create_app():
             "status": "ml-recommendation-service UP",
             "build": get_build_info()
         }), 200
+
+
+    # =================================================
+    # READ-ONLY DATABASE READINESS
+    # =================================================
+    @app.get("/health/ready")
+    def database_readiness():
+        try:
+            with db.engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return jsonify({
+                "status": "ready",
+                "service": "backend-ml-recommendation-service",
+                "checks": {"http": "ok", "database": "connected"}
+            }), 200
+        except Exception:
+            # Never expose credentials or internal database errors.
+            return jsonify({
+                "status": "not_ready",
+                "service": "backend-ml-recommendation-service",
+                "checks": {"http": "ok", "database": "unavailable"}
+            }), 503
 
     return app
